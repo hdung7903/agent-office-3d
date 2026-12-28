@@ -6,7 +6,6 @@
  */
 import { create } from 'zustand';
 import { floorOf } from './floors.ts';
-
 import { canChatWith } from '../../shared/chat.ts';
 import type { ActivityEntry, AgentSnapshot, OfficeSnapshot, ProviderId } from '../../shared/protocol.ts';
 
