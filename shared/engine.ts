@@ -7,7 +7,8 @@
  *  - Never invent failures: only `tool.error` (non-interrupt) and `turn.error`
  *    produce error indicators. Silence is NOT an error: long inactivity while
  *    "working" becomes `unknown`, never `error`; after `inactiveRemoveMs` with
- *    no events at all the agent is removed (abandoned session).
+ *    no events at all the agent is removed (abandoned session), except one that is
+ *    `waiting` on the user (a permission prompt or a question), which has to stay visible.
  *  - Async hooks can arrive slightly out of order, so an event older than the
  *    agent's current state never changes the state (it is still logged).
  *  - No Node.js or DOM APIs. Time is injected for tests.
@@ -35,7 +36,7 @@ export interface EngineOptions {
   /** "working" with no events for this long becomes "unknown" (not error!). */
   staleWorkingMs: number;
   /**
-   * Any agent (main or subagent, whatever its state) with no events for this long
+   * Any agent (main or subagent, except one `waiting` on the user) with no events for this long
    * is removed from the office, together with its subagents. Cleans up sessions
    * whose terminal was killed without a SessionEnd hook. `0` disables it.
    */
@@ -44,7 +45,13 @@ export interface EngineOptions {
   toolErrorBadgeMs: number;
   maxActivity: number;
   maxRecentPerAgent: number;
+  /** Desks per floor: every floor is a full office. */
   deskCount: number;
+  /**
+   * Floor (company name) of a session folder, or undefined for the "other" floor. Absent: one
+   * office, no floors (the browser demo, or no `companies` in config.json).
+   */
+  companyOf?: (projectPath: string) => string | undefined;
 }
 
 export const DEFAULT_ENGINE_OPTIONS: EngineOptions = {
@@ -67,8 +74,11 @@ export type EngineChange =
 
 export type EngineListener = (change: EngineChange) => void;
 
-/** Tools that launch subagents in Claude Code ("Task" was the legacy name of "Agent"). */
-const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
+/**
+ * Tools that launch subagents: Claude Code "Agent" ("Task" was its legacy name) and OpenCode
+ * "subagent" (legacy "task").
+ */
+const SUBAGENT_TOOLS = new Set(['Agent', 'Task', 'subagent', 'task']);
 
 const WAITING_NOTIFICATIONS = new Set([
   'permission_prompt',
@@ -196,7 +206,11 @@ export class OfficeEngine {
 
     // Refresh metadata.
     target.lastEventAt = Math.max(target.lastEventAt, ts);
-    if (e.projectPath && !main.projectPath) main.projectPath = e.projectPath;
+    if (e.projectPath && !main.projectPath) {
+      main.projectPath = e.projectPath;
+      // The folder decides the floor, once: a session seen before its folder moves now.
+      for (const a of this.moveToFloor(main, this.floorOf(e.projectPath))) changed.add(a);
+    }
     if (e.projectName && !main.projectName) main.projectName = e.projectName;
     if (e.model && target === main) main.model = e.model;
     if (target !== main) {
@@ -336,6 +350,11 @@ export class OfficeEngine {
         if (canChangeState && target.state === 'waiting') this.setState(target, 'working', 'permission.denied', ts);
         break;
 
+      case 'permission.granted':
+        // The user allowed a pending request: the agent is working again.
+        if (canChangeState && target.state === 'waiting') this.setState(target, 'working', 'permission.granted', ts);
+        break;
+
       case 'notification': {
         const nt = e.notificationType ?? 'unknown';
         params.type = nt;
@@ -384,6 +403,7 @@ export class OfficeEngine {
         break;
 
       case 'subagent.start':
+        if (e.detail && target.currentTask === undefined) target.currentTask = e.detail;
         if (canChangeState) this.setState(target, 'working', 'subagent.start', ts);
         break;
 
@@ -445,7 +465,9 @@ export class OfficeEngine {
     for (const a of this.agents.values()) {
       // Abandoned (no SessionEnd, e.g. terminal killed): remove instead of keeping
       // a ghost forever. Removing a main agent also removes its subagents.
-      if (o.inactiveRemoveMs > 0 && now - a.lastEventAt >= o.inactiveRemoveMs) {
+      // A session waiting on the user (a permission prompt or a question) stays: it sends no events until
+      // the user answers, and that is when they most need to see it.
+      if (o.inactiveRemoveMs > 0 && a.state !== 'waiting' && now - a.lastEventAt >= o.inactiveRemoveMs) {
         toRemove.push(a.key);
         continue;
       }
@@ -528,8 +550,8 @@ export class OfficeEngine {
       .sort((a, b) => (a.kind === b.kind ? a.createdAt - b.createdAt : a.kind === 'main' ? -1 : 1));
     let any = false;
     for (const a of waiting) {
-      const desk = this.pickDesk();
-      if (desk < 0) break;
+      const desk = this.pickDesk(a.company);
+      if (desk < 0) continue; // that floor is full; others may still have room
       a.deskIndex = desk;
       any = true;
       this.emit({ type: 'agent.upsert', agent: this.clone(a) });
@@ -589,6 +611,7 @@ export class OfficeEngine {
       return a;
     }
     const projectName = e.projectName ?? basename(e.projectPath);
+    const company = this.floorOf(e.projectPath);
     a = {
       key,
       provider: e.provider,
@@ -598,7 +621,7 @@ export class OfficeEngine {
       name: (!e.agentId && e.agentName) || this.pickName(key),
       role: (!e.agentId && e.agentRole) || defaultRole(e.provider),
       color: this.pickColor(key),
-      deskIndex: this.pickDesk(),
+      deskIndex: this.pickDesk(company),
       state: 'unknown',
       stateSince: 0,
       stateReason: 'created',
@@ -611,6 +634,7 @@ export class OfficeEngine {
       errorCount: 0,
       recent: [],
       simulated: Boolean(e.simulated),
+      ...(company !== undefined ? { company } : {}),
     };
     this.agents.set(key, a);
     return a;
@@ -647,7 +671,7 @@ export class OfficeEngine {
       name: e.agentName || this.pickName(key),
       role: e.agentRole || e.agentType || pending?.subagentType || 'subagent',
       color: this.pickColor(key),
-      deskIndex: this.pickDesk(),
+      deskIndex: this.pickDesk(main.company),
       state: 'unknown',
       stateSince: 0,
       stateReason: 'created',
@@ -660,13 +684,32 @@ export class OfficeEngine {
       errorCount: 0,
       recent: [],
       simulated: Boolean(e.simulated),
+      ...(main.company !== undefined ? { company: main.company } : {}),
     };
     this.agents.set(key, a);
     return a;
   }
 
-  private pickDesk(): number {
-    const used = new Set([...this.agents.values()].map((a) => a.deskIndex));
+  private floorOf(projectPath: string | undefined): string | undefined {
+    return projectPath && this.options.companyOf ? this.options.companyOf(projectPath) : undefined;
+  }
+
+  /** Move a main agent and its subagents to another floor, each to a free desk there. */
+  private moveToFloor(main: AgentSnapshot, company: string | undefined): AgentSnapshot[] {
+    if (main.company === company) return [];
+    const moved = [main, ...this.childrenOf(main)];
+    for (const a of moved) {
+      if (company === undefined) delete a.company;
+      else a.company = company;
+      a.deskIndex = -1; // give the old desk back before taking one upstairs
+      a.deskIndex = this.pickDesk(company);
+    }
+    return moved;
+  }
+
+  /** Lowest free desk on a floor (undefined: the "other" floor), or -1 (lounge). */
+  private pickDesk(company: string | undefined): number {
+    const used = new Set([...this.agents.values()].filter((a) => a.company === company).map((a) => a.deskIndex));
     for (let i = 0; i < this.options.deskCount; i++) if (!used.has(i)) return i;
     return -1;
   }
@@ -730,6 +773,8 @@ function shortProvider(p: string): string {
   switch (p) {
     case 'claude-code':
       return 'cc';
+    case 'opencode':
+      return 'oc';
     case 'demo':
       return 'demo';
     default:
@@ -741,6 +786,8 @@ function defaultRole(p: string): string {
   switch (p) {
     case 'claude-code':
       return 'Claude Code';
+    case 'opencode':
+      return 'OpenCode';
     case 'demo':
       return 'Demo agent';
     default:

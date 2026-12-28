@@ -67,15 +67,15 @@ function poufs(kit: Kit): void {
   }
 }
 
-const ARCADE_SKINS = [
+const arcadeSkins = () => [
   { body: PALETTE.tealDark, art: PALETTE.mustard, screen: '#3f6fd6', marquee: '#ff9ec7', button: '#ff5f5f' },
   { body: PALETTE.graphiteSoft, art: PALETTE.terracotta, screen: '#7a5ad8', marquee: '#77DD77', button: '#ffd166' },
-] as const;
+];
 
 /** Arcade cabinet in its local frame: screen faces local +z, origin on the floor. */
 function arcade(kit: Kit, x: number, z: number, variant: number): void {
   const { w, d, h } = P.arcadeSize;
-  const skin = ARCADE_SKINS[variant % ARCADE_SKINS.length];
+  const skin = arcadeSkins()[variant % arcadeSkins().length];
   kit.push(x, 0, z, Math.PI / 2);
   // lower cabinet + kick plate
   kit.rbox('satin', skin.body, w, 0.98, d, 0.025, 0, 0.49, 0);

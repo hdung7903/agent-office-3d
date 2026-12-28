@@ -13,7 +13,7 @@
 
 export const PROTOCOL_VERSION = 1;
 
-/** Providers. Only 'claude-code' is implemented in v0.1; the rest are reserved for future adapters. */
+/** Providers. 'claude-code' and 'opencode' have implemented adapters; the rest are reserved for future ones. */
 export type ProviderId = 'claude-code' | 'codex' | 'opencode' | 'gemini-cli' | 'openclaw' | 'demo';
 
 /**
@@ -47,6 +47,7 @@ export type NormalizedEventKind =
   | 'tool.error'
   | 'permission.request'
   | 'permission.denied'
+  | 'permission.granted'
   | 'notification'
   | 'turn.stop'
   | 'turn.error'
@@ -160,6 +161,28 @@ export interface AgentSnapshot {
   /** Most recent activity for this agent (newest first, capped). */
   recent: ActivityEntry[];
   simulated: boolean;
+  /**
+   * Floor: the config.json `companies` entry whose folder holds `projectPath`. Absent when
+   * no company matches (the "other" floor) or no companies are configured. Subagents take
+   * their parent's floor.
+   */
+  company?: string;
+}
+
+/** Most floors (config.json `companies` entries) a server reads; the rest are dropped. */
+export const MAX_FLOORS = 50;
+/** Longest company name kept. */
+export const MAX_FLOOR_NAME = 80;
+
+/** A floor name as config.json parsing produces it: trimmed, not empty, not too long. */
+export function isFloorName(v: unknown): v is string {
+  return typeof v === 'string' && v.length > 0 && v.length <= MAX_FLOOR_NAME && v.trim() === v;
+}
+
+/** Floor names from the wire, with the same rules as config.json (unique, capped). */
+export function sanitizeFloors(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter(isFloorName))].slice(0, MAX_FLOORS);
 }
 
 export interface OfficeSnapshot {
@@ -177,6 +200,8 @@ export type ServerMessage =
       serverVersion: string;
       /** Providers with an active adapter on this server. */
       providers: ProviderId[];
+      /** Company floors in config.json order; empty when none are configured (one office). */
+      floors: string[];
       snapshot: OfficeSnapshot;
     }
   | { type: 'agent.upsert'; agent: AgentSnapshot }

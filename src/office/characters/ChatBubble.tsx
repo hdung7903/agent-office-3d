@@ -1,6 +1,6 @@
-import { Html } from '@react-three/drei';
 import { useT } from '../../i18n/index.ts';
 import { useOfficeStore } from '../../state/store.ts';
+import { SceneHtml } from '../util/SceneHtml.tsx';
 
 /** Longest tail of a reply shown in the balloon (the full text is in the chat panel). */
 const MAX_CHARS = 220;
@@ -29,7 +29,7 @@ export function ChatBubble({ agentKey, y, headY }: { agentKey: string; y: number
 
   return (
     <group position={[0, close ? headY : y, 0]}>
-      <Html zIndexRange={[45, 41]} pointerEvents="none">
+      <SceneHtml zIndexRange={[45, 41]}>
         <div
           style={{ transform: close ? 'translate(48px, -100%)' : 'translate(-50%, -100%)' }}
           className={`pointer-events-none flex flex-col ${close ? 'items-start' : 'items-center pb-8'}`}
@@ -59,7 +59,7 @@ export function ChatBubble({ agentKey, y, headY }: { agentKey: string; y: number
             aria-hidden="true"
           />
         </div>
-      </Html>
+      </SceneHtml>
     </group>
   );
 }

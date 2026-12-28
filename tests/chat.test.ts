@@ -4,8 +4,9 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startServer, type RunningServer } from '../server/app.ts';
 import { buildPrompt, claudeArgs, createClaudeCodeChat, type SpawnFn } from '../server/chat/claude-code.ts';
+import { chatProviderIds } from '../server/chat/index.ts';
 import type { AgentChatAdapter } from '../server/chat/types.ts';
-import { CHAT_TOKEN_HEADER, parseChatBody, type ChatInfo, type ChatStreamEvent } from '../shared/chat.ts';
+import { canChatWith, CHAT_TOKEN_HEADER, parseChatBody, type ChatInfo, type ChatStreamEvent } from '../shared/chat.ts';
 import { TOKEN_HEADER, type AgentSnapshot } from '../shared/protocol.ts';
 import { rawRequest } from './helpers/http.ts';
 import { isolateHome, makeTempDir } from './helpers/tmp.ts';
@@ -82,8 +83,16 @@ describe('agent chat endpoint', () => {
     const off = await startServer({ port: 0, token: TOKEN, staticDir: null, quiet: true });
     const remote = await startServer({ port: 0, token: TOKEN, staticDir: null, quiet: true, chat: true, allowRemote: true });
     try {
-      expect((await rawRequest(off.port, { path: '/api/chat' })).json()).toEqual({ enabled: false, reason: 'disabled' });
-      expect((await rawRequest(remote.port, { path: '/api/chat' })).json()).toEqual({ enabled: false, reason: 'remote' });
+      expect((await rawRequest(off.port, { path: '/api/chat' })).json()).toEqual({
+        enabled: false,
+        reason: 'disabled',
+        providers: ['claude-code'],
+      });
+      expect((await rawRequest(remote.port, { path: '/api/chat' })).json()).toEqual({
+        enabled: false,
+        reason: 'remote',
+        providers: ['claude-code'],
+      });
       const r = await rawRequest(off.port, {
         method: 'POST',
         path: '/api/chat/x',
@@ -97,6 +106,20 @@ describe('agent chat endpoint', () => {
       await off.close();
       await remote.close();
     }
+  });
+
+  it('reports which providers can answer chat (Claude Code only for now)', async () => {
+    const info = await rawRequest(port, { path: '/api/chat' });
+    expect(info.json<ChatInfo>().providers).toEqual(['claude-code']);
+    expect(chatProviderIds()).toEqual(['claude-code']);
+    expect(chatProviderIds([{ ...echoAdapter, id: 'opencode', implemented: false }])).toEqual(['claude-code']);
+    expect(chatProviderIds([{ ...echoAdapter, id: 'opencode', implemented: true }])).toEqual(['claude-code', 'opencode']);
+    // The office hides Talk (and ignores E) for live providers without a chat adapter.
+    expect(canChatWith({ provider: 'opencode' }, 'live', ['claude-code'])).toBe(false);
+    expect(canChatWith({ provider: 'opencode' }, 'live', [])).toBe(false);
+    expect(canChatWith({ provider: 'claude-code' }, 'live', ['claude-code'])).toBe(true);
+    expect(canChatWith({ provider: 'opencode' }, 'demo', [])).toBe(true);
+    expect(canChatWith({ provider: 'opencode', simulated: true }, 'live', [])).toBe(true);
   });
 
   it('gives the chat token to same-origin pages only', async () => {
@@ -245,6 +268,30 @@ describe('Claude Code chat adapter', () => {
       { type: 'delta', text: 'testando.' },
       { type: 'done', text: 'Estou testando.' },
     ]);
+  });
+
+  it('skips an empty first result and answers with the real turn (#24)', async () => {
+    const adapter = createClaudeCodeChat({
+      resolveBin: () => '/c',
+      spawnFn: fakeSpawn(
+        [
+          { type: 'result', is_error: false, result: '' },
+          { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Oi!' } } },
+          { type: 'result', is_error: false, result: 'Oi!' },
+        ],
+        {},
+      ),
+    });
+    expect(await run(adapter, agentFor(projectDir))).toEqual([{ type: 'start' }, { type: 'delta', text: 'Oi!' }, { type: 'done', text: 'Oi!' }]);
+  });
+
+  it('tells an outdated CLI apart from other failures (#24)', async () => {
+    const result = 'Claude Code 2.1.234 does not support this model; version 2.1.280 or newer is required.';
+    const adapter = createClaudeCodeChat({ resolveBin: () => '/c', spawnFn: fakeSpawn([{ type: 'result', is_error: true, result }], {}) });
+    const out = await run(adapter, agentFor(projectDir));
+    expect(out.at(-1)).toEqual({ type: 'error', code: 'cli_outdated' });
+    // Only the code reaches the browser, never the CLI's own text.
+    expect(JSON.stringify(out)).not.toContain('2.1.234');
   });
 
   it('refuses agents without a project folder or a valid session id', async () => {

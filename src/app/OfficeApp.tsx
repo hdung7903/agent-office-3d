@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { goToLanding, IS_PAGES_BUILD } from '../Router.tsx';
+import { refreshChatProviders, resetChatInfo } from '../data/chat.ts';
 import { useDataSource } from '../data/useDataSource.ts';
 import { useT } from '../i18n/index.ts';
 import OfficeCanvas from '../office/OfficeCanvas.tsx';
@@ -13,6 +14,7 @@ import { CameraControls } from './CameraControls.tsx';
 import { ChatPanel } from './ChatPanel.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
 import { EnterOfficeButton, FirstPersonHud } from './FirstPersonHud.tsx';
+import { FloorBar } from './FloorBar.tsx';
 import { useFullscreen, useMediaQuery, useStaleLive } from './hooks.ts';
 import { IconArrowUpRight } from './icons.tsx';
 import { OfflineOverlay } from './OfflineOverlay.tsx';
@@ -71,6 +73,15 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
     if (status === 'open') setOfflineDismissed(false);
   }, [status]);
 
+  // On every live connection (re)open: refresh which providers can answer chat. The chat token
+  // is per service run, so drop the cached info first and fetch it again.
+  const liveOpen = mode === 'live' && status === 'open';
+  useEffect(() => {
+    if (!liveOpen) return;
+    resetChatInfo();
+    void refreshChatProviders();
+  }, [liveOpen]);
+
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -102,6 +113,8 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
 
         <main className="relative min-w-0 flex-1 overflow-hidden" aria-label={t('app.office.label')}>
           <OfficeCanvas variant="app" className="absolute inset-0 h-full w-full" />
+          {/* walking or looking through an agent: the first-person hint takes the top */}
+          {overview && <FloorBar />}
 
           {mode === 'demo' && (
             <span

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { DetailPanel } from './DetailPanel.tsx';
+import { FloorBar } from './FloorBar.tsx';
 import { isStaleLive } from './hooks.ts';
 import { Sidebar } from './Sidebar.tsx';
 
@@ -114,6 +115,36 @@ describe('DetailPanel', () => {
   });
 });
 
+describe('DetailPanel — Talk button availability', () => {
+  it('shows Talk for a Claude Code agent when the service supports chat', () => {
+    useOfficeStore.getState().setChatProviders(['claude-code']);
+    useOfficeStore.getState().select('c:s1');
+    render(<DetailPanel onClose={() => {}} />);
+    expect(button('Talk')).toBeDefined();
+  });
+
+  it('hides Talk for a live OpenCode agent (no chat adapter yet)', () => {
+    const oc = 'opencode:ses_1';
+    useOfficeStore.getState().setChatProviders(['claude-code']);
+    useOfficeStore.getState().upsertAgent(agent({ key: oc, provider: 'opencode', sessionId: 'ses_1', name: 'Aldo', shortId: 'oc-ses1' }));
+    useOfficeStore.getState().select(oc);
+    render(<DetailPanel onClose={() => {}} />);
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent?.includes('Talk'))).toBe(false);
+    // Exact same check in Portuguese (button label 'Conversar').
+    act(() => useOfficeStore.getState().updateSettings({ locale: 'pt-BR' }));
+    expect(container.textContent).not.toContain('Conversar');
+  });
+
+  it('still shows Talk for simulated OpenCode agents and in demo mode (scripted answers)', () => {
+    const oc = 'opencode:ses_1';
+    useOfficeStore.getState().setChatProviders(['claude-code']);
+    useOfficeStore.getState().upsertAgent(agent({ key: oc, provider: 'opencode', sessionId: 'ses_1', name: 'Aldo', simulated: true }));
+    useOfficeStore.getState().select(oc);
+    render(<DetailPanel onClose={() => {}} />);
+    expect(button('Talk')).toBeDefined();
+  });
+});
+
 describe('Sidebar', () => {
   const rowFor = (name: string) => {
     const row = [...container.querySelectorAll<HTMLButtonElement>('button[aria-current], button[title^="Click to inspect"]')].find((b) =>
@@ -164,5 +195,28 @@ describe('Sidebar', () => {
     useOfficeStore.getState().setConnection({ mode: 'demo', status: 'offline' });
     render(<Sidebar mode="demo" open docked onClose={() => {}} />);
     expect(container.textContent).not.toContain('showing last known state');
+  });
+});
+
+describe('FloorBar', () => {
+  it('renders nothing without floors', () => {
+    render(<FloorBar />);
+    expect(container.querySelector('nav')).toBeNull();
+  });
+
+  it('lists the floors plus Other with counts, marks the current one and switches on click', () => {
+    const s = useOfficeStore.getState();
+    s.setConnection({ floors: ['Acme', 'Beta'] });
+    s.upsertAgent(agent({ key: 'c:s1', sessionId: 's1', company: 'Acme', state: 'waiting' }));
+    s.select('c:s1');
+    render(<FloorBar />);
+    const labels = [...container.querySelectorAll('nav button')].map((b) => b.textContent);
+    expect(labels).toEqual(['Acme111 waiting for you', 'Beta0', 'Other1']);
+    expect(button('Acme').getAttribute('aria-pressed')).toBe('true');
+
+    act(() => button('Other').click());
+    expect(useOfficeStore.getState().floor).toBe('');
+    expect(useOfficeStore.getState().selectedKey).toBeNull();
+    expect(button('Other').getAttribute('aria-pressed')).toBe('true');
   });
 });

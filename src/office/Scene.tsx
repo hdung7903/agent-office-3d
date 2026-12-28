@@ -5,14 +5,16 @@ import { PostFX } from './effects/PostFX.tsx';
 import { Door, PingPongBall, ServerLeds, Steam } from './furniture/Animated.tsx';
 import { Floor } from './furniture/Floor.tsx';
 import { Screens } from './furniture/Screens.tsx';
+import { SpaceBackdrop } from './furniture/SpaceBackdrop.tsx';
 import { StaticFurniture } from './furniture/StaticFurniture.tsx';
+import { Torches } from './furniture/Torches.tsx';
 import { RoadmapBoard } from './furniture/RoadmapBoard.tsx';
 import { WallDecor } from './furniture/WallDecor.tsx';
 import { Windows } from './furniture/Windows.tsx';
 import { AgentMonitor } from './fp/AgentMonitor.tsx';
 import { FirstPersonRig } from './fp/FirstPersonRig.tsx';
 import { Lights } from './Lights.tsx';
-import { BACKGROUND } from './materials.ts';
+import { activeTheme, themeBackground } from './materials.ts';
 import { useScene } from './runtime.ts';
 
 /** The whole office diorama. Must be rendered inside <Canvas> with a SceneContext provider. */
@@ -21,13 +23,15 @@ export function Scene() {
   const deselect = () => useOfficeStore.getState().select(null);
   return (
     <>
-      <color attach="background" args={[BACKGROUND]} />
+      <color attach="background" args={[themeBackground()]} />
       <Lights config={config} />
       <CameraRig />
       <StaticFurniture detail={config.detail} glow={config.glow} />
       <Floor onEmptyClick={deselect} />
       <Windows glow={config.glow} />
       <WallDecor glow={config.glow} />
+      {activeTheme() === 'castle' && <Torches glow={config.glow} lights={config.pointLights} />}
+      {activeTheme() === 'space' && <SpaceBackdrop />}
       <RoadmapBoard />
       <Screens glow={config.glow} />
       <ServerLeds glow={config.glow} />

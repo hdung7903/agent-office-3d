@@ -59,6 +59,9 @@ export function buildPrompt(req: Pick<ChatRequest, 'message' | 'history'>): stri
   return lines.join('\n');
 }
 
+/** "Claude Code 2.1.234 does not support this model; version 2.1.280 or newer is required". */
+const OUTDATED_CLI = /version \d+(\.\d+)+ or newer is required/i;
+
 export function claudeArgs(sessionId: string, locale: 'en' | 'pt-BR'): string[] {
   return [
     '-p',
@@ -207,10 +210,13 @@ export function createClaudeCodeChat(opts: ClaudeChatOptions = {}): AgentChatAda
               }
             }
           } else if (j.type === 'result') {
-            gotResult = true;
             const text = typeof j.result === 'string' ? j.result.slice(0, MAX_REPLY_CHARS) : reply;
+            // A resumed session can print an empty, non-error result first (e.g. a pending
+            // background task notification) before the real turn: keep reading (#24).
+            if (j.is_error !== true && !text && !reply) return;
+            gotResult = true;
             cleanup();
-            if (j.is_error === true) finish({ type: 'error', code: 'agent_failed' });
+            if (j.is_error === true) finish({ type: 'error', code: OUTDATED_CLI.test(text) ? 'cli_outdated' : 'agent_failed' });
             else finish({ type: 'done', text: text || reply });
           }
         };

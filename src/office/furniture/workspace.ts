@@ -31,8 +31,8 @@ export function deskMonitors(desk: DeskLayout): MonitorSpec[] {
   ];
 }
 
-const CHAIR_COLORS = [PALETTE.teal, PALETTE.tealDark, PALETTE.graphiteSoft, PALETTE.sageDark];
-const MUG_COLORS = [PALETTE.terracotta, PALETTE.cream, PALETTE.mustard, PALETTE.teal, '#7FB8FF', PALETTE.blush];
+const chairColors = () => [PALETTE.teal, PALETTE.tealDark, PALETTE.graphiteSoft, PALETTE.sageDark];
+const mugColors = () => [PALETTE.terracotta, PALETTE.cream, PALETTE.mustard, PALETTE.teal, '#7FB8FF', PALETTE.blush];
 
 /** Office chair at the current kit frame origin, facing local +z. */
 export function officeChair(kit: Kit, color: string): void {
@@ -83,7 +83,7 @@ function desk(kit: Kit, d: DeskLayout): void {
   kit.box('fabric', PALETTE.charcoal, 0.24, 0.004, 0.2, 0.34, top + 0.002, -0.12, { cast: false });
   kit.rbox('satin', PALETTE.plasticWhite, 0.06, 0.026, 0.095, 0.02, 0.34, top + 0.017, -0.12);
   // mug
-  const mug = MUG_COLORS[d.slot % MUG_COLORS.length];
+  const mug = mugColors()[d.slot % mugColors().length];
   kit.cyl('ceramic', mug, 0.042, 0.04, 0.095, 0.6, top + 0.048, 0.05, { seg: 12 });
   kit.torus('ceramic', mug, 0.026, 0.007, 0.645, top + 0.05, 0.05, { arc: Math.PI, rz: -Math.PI / 2, cast: false, detail: true });
   // per-desk personality
@@ -118,7 +118,7 @@ function desk(kit: Kit, d: DeskLayout): void {
   if (d.slot % 3 === 0) kit.box('matte', '#ffe07a', 0.06, 0.06, 0.004, 0.55, 1.12, 0.1, { cast: false, detail: true, ry: -0.2 });
   // chair (at the seat, facing the desk)
   kit.push(0, 0, -(dd / 2 + DESK.seatGap), 0);
-  officeChair(kit, CHAIR_COLORS[d.slot % CHAIR_COLORS.length]);
+  officeChair(kit, chairColors()[d.slot % chairColors().length]);
   kit.pop();
   kit.pop();
 }

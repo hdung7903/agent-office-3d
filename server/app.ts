@@ -29,7 +29,7 @@ import {
 } from '../shared/protocol.ts';
 import { CHAT_MAX_BODY_BYTES, CHAT_TOKEN_HEADER, parseChatBody, type ChatInfo, type ChatStreamEvent } from '../shared/chat.ts';
 import { getAdapter, listProviders } from './adapters/index.ts';
-import { createChatRegistry, type AgentChatAdapter } from './chat/index.ts';
+import { chatProviderIds, createChatRegistry, type AgentChatAdapter } from './chat/index.ts';
 import type { ProviderAdapter } from './adapters/types.ts';
 import { readBody } from './core/body.ts';
 import { createLogger, type Logger } from './core/log.ts';
@@ -46,6 +46,7 @@ import {
 } from './core/security.ts';
 import { createStaticHandler } from './core/static.ts';
 import { createWsHub, rejectUpgrade } from './core/ws-hub.ts';
+import { companyMatcher, type Company } from './floors.ts';
 import { SERVER_NAME, SERVER_VERSION } from './version.ts';
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -84,6 +85,8 @@ export interface StartServerOptions {
   chatRateLimit?: number;
   /** Engine tuning (tests). */
   engineOptions?: Partial<EngineOptions>;
+  /** Floors by folder (config.json `companies`, already parsed). Empty or absent: one office. */
+  companies?: Company[];
   /** Ingest rate limit. Default 1000 requests / 10 s. */
   rateLimit?: { limit: number; windowMs: number };
   /** Engine tick interval in ms. Default 1000. */
@@ -172,7 +175,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
 
   const logger = opts.logger ?? createLogger({ quiet: opts.quiet, verbose: opts.verbose });
   const token = opts.token;
-  const engine = new OfficeEngine(opts.engineOptions);
+  const companies = opts.companies ?? [];
+  const engine = new OfficeEngine({ ...(companies.length ? { companyOf: companyMatcher(companies) } : {}), ...opts.engineOptions });
   const staticHandler = createStaticHandler(opts.staticDir === undefined ? defaultStaticDir() : opts.staticDir);
   const rate = opts.rateLimit ?? RATE_LIMIT;
   const limiter = new FixedWindowLimiter(rate.limit, rate.windowMs);
@@ -198,6 +202,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   // A fresh token per run: the page fetches it from GET /api/chat (same-origin only, no CORS).
   const chatToken = crypto.randomBytes(24).toString('hex');
   const chatAdapter = createChatRegistry(opts.chatAdapters);
+  const chatProviders = chatProviderIds(opts.chatAdapters);
   const chatLimiter = new FixedWindowLimiter(opts.chatRateLimit ?? 30, 60_000);
   const activeChats = new Map<string, AbortController>();
   const MAX_ACTIVE_CHATS = 3;
@@ -270,8 +275,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   }
 
   function chatInfo(): ChatInfo {
-    if (chatEnabled) return { enabled: true, token: chatToken };
-    return { enabled: false, reason: allowRemote && opts.chat ? 'remote' : 'disabled' };
+    if (chatEnabled) return { enabled: true, token: chatToken, providers: chatProviders };
+    return { enabled: false, reason: allowRemote && opts.chat ? 'remote' : 'disabled', providers: chatProviders };
   }
 
   async function handleChat(req: IncomingMessage, res: ServerResponse, agentKey: string): Promise<void> {
@@ -418,7 +423,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   server.keepAliveTimeout = 5_000;
   server.on('clientError', handleClientError);
 
-  const hub = createWsHub({ engine, serverVersion: SERVER_VERSION, providers, logger });
+  const floors = companies.map((c) => c.name);
+  const hub = createWsHub({ engine, serverVersion: SERVER_VERSION, providers, floors, logger });
 
   server.on('upgrade', (req: IncomingMessage, socket, head: Buffer) => {
     socket.on('error', () => socket.destroy());

@@ -5,6 +5,9 @@
  *  - the app shell (src/app/*): reads everything, dispatches UI actions
  */
 import { create } from 'zustand';
+import { DEFAULT_THEME, isThemeId, type ThemeId } from '../office/themes.ts';
+import { floorOf } from './floors.ts';
+import { canChatWith } from '../../shared/chat.ts';
 import type { ActivityEntry, AgentSnapshot, OfficeSnapshot, ProviderId } from '../../shared/protocol.ts';
 
 export type DataMode = 'live' | 'demo';
@@ -22,6 +25,8 @@ export interface ConnectionInfo {
   attempts: number;
   serverVersion?: string;
   providers: ProviderId[];
+  /** Company floors from the service (config.json `companies`); empty: one office. */
+  floors: string[];
 }
 
 export interface Settings {
@@ -33,6 +38,8 @@ export interface Settings {
   autoRotate: boolean;
   locale: Locale;
   sidebarOpen: boolean;
+  /** Look of the office (same layout in all of them). */
+  theme: ThemeId;
 }
 
 export interface Filters {
@@ -91,6 +98,8 @@ export interface OfficeStore {
   followKey: string | null;
   hoveredKey: string | null;
   filters: Filters;
+  /** Floor chosen in the floor bar (company name or OTHER_FLOOR); null: not chosen yet. */
+  floor: string | null;
   settings: Settings;
   cameraCommand: CameraCommand | null;
   viewMode: ViewMode;
@@ -104,10 +113,13 @@ export interface OfficeStore {
   chats: Record<string, ChatMessage[]>;
   /** Agent whose chat panel is open. */
   chatKey: string | null;
+  /** Provider ids with a working chat adapter on the connected service (from GET /api/chat). */
+  chatProviders: string[];
 
   // data source actions
   setConnection: (patch: Partial<ConnectionInfo>) => void;
   applySnapshot: (snapshot: OfficeSnapshot) => void;
+  setChatProviders: (providers: string[]) => void;
   upsertAgent: (agent: AgentSnapshot) => void;
   removeAgent: (key: string) => void;
   pushActivity: (entry: ActivityEntry) => void;
@@ -115,6 +127,7 @@ export interface OfficeStore {
 
   // UI actions
   select: (key: string | null) => void;
+  setFloor: (floor: string | null) => void;
   follow: (key: string | null) => void;
   hover: (key: string | null) => void;
   setFilters: (patch: Partial<Filters>) => void;
@@ -161,6 +174,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoRotate: false,
   locale: 'en',
   sidebarOpen: true,
+  theme: DEFAULT_THEME,
 };
 
 function loadSettings(): Settings {
@@ -191,6 +205,7 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     autoRotate: bool(r.autoRotate, base.autoRotate),
     locale: LOCALES.includes(r.locale as Locale) ? (r.locale as Locale) : base.locale,
     sidebarOpen: bool(r.sidebarOpen, base.sidebarOpen),
+    theme: isThemeId(r.theme) ? r.theme : base.theme,
   };
 }
 
@@ -203,7 +218,8 @@ function saveSettings(s: Settings): void {
 }
 
 export const useOfficeStore = create<OfficeStore>()((set, get) => ({
-  connection: { mode: 'demo', status: 'idle', attempts: 0, providers: [] },
+  connection: { mode: 'demo', status: 'idle', attempts: 0, providers: [], floors: [] },
+  floor: null,
   agents: {},
   activity: [],
   selectedKey: null,
@@ -218,8 +234,17 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   pointerLocked: false,
   chats: {},
   chatKey: null,
+  chatProviders: [],
 
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
+
+  setChatProviders: (providers) =>
+    set(() => {
+      const next = [...new Set(providers.filter((p) => typeof p === 'string'))];
+      const prev = get().chatProviders;
+      if (next.length === prev.length && next.every((p, i) => p === prev[i])) return {};
+      return { chatProviders: next };
+    }),
 
   applySnapshot: (snapshot) =>
     set(() => {
@@ -276,11 +301,19 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       viewAgentKey: null,
       chatKey: null,
       chats: {},
+      chatProviders: [],
       viewMode: s.viewMode === 'agentView' ? 'firstPerson' : s.viewMode,
       filters: { project: null, session: null },
+      connection: { ...s.connection, floors: [] },
     })),
 
-  select: (key) => set({ selectedKey: key }),
+  // Picking an agent on another floor (e.g. in the sidebar) goes to its floor.
+  select: (key) =>
+    set((s) => {
+      const a = key ? s.agents[key] : undefined;
+      return { selectedKey: key, ...(a && s.connection.floors.length > 0 ? { floor: floorOf(a) } : {}) };
+    }),
+  setFloor: (floor) => set({ floor }),
   follow: (key) => set({ followKey: key }),
   hover: (key) => set({ hoveredKey: key }),
   setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
@@ -305,7 +338,12 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
     }),
   setNearby: (key) => set((s) => (s.nearbyKey === key ? {} : { nearbyKey: key })),
   setPointerLocked: (locked) => set((s) => (s.pointerLocked === locked ? {} : { pointerLocked: locked })),
-  openChat: (key) => set((s) => (s.agents[key] ? { chatKey: key } : {})),
+  openChat: (key) =>
+    set((s) => {
+      const agent = s.agents[key];
+      if (!agent || !canChatWith(agent, s.connection.mode, s.chatProviders)) return {};
+      return { chatKey: key };
+    }),
   closeChat: () => set({ chatKey: null }),
   pushChat: (key, msg) =>
     set((s) => {

@@ -10,7 +10,7 @@ import type { AgentSnapshot } from '../../shared/protocol.ts';
 import { useLocale } from '../i18n/index.ts';
 import { useOfficeStore } from '../state/store.ts';
 import { Crowd } from './characters/crowd.ts';
-import { BACKGROUND } from './materials.ts';
+import { applyTheme, themeBackground } from './materials.ts';
 import { getNavGrid } from './nav/index.ts';
 import { qualityConfig, SceneContext, type SceneCtx, type Variant } from './runtime.ts';
 import { Scene } from './Scene.tsx';
@@ -79,8 +79,11 @@ class SceneErrorBoundary extends Component<BoundaryProps, { error: Error | null 
 
 export default function OfficeCanvas({ variant, className }: OfficeCanvasProps) {
   const quality = useOfficeStore((s) => s.settings.quality);
+  const theme = useOfficeStore((s) => s.settings.theme);
   const locale = useLocale();
   const config = useMemo(() => qualityConfig(quality), [quality]);
+  // Before the scene below is built: the canvas is remounted (key) whenever the theme changes.
+  const themeKey = useMemo(() => applyTheme(theme), [theme]);
   // One crowd per OfficeCanvas: survives quality changes (canvas remount) and store updates.
   const [crowd] = useState(() => new Crowd<AgentSnapshot>(getNavGrid()));
   const [webgl] = useState(() => (typeof document === 'undefined' ? false : detectWebGL()));
@@ -145,7 +148,7 @@ export default function OfficeCanvas({ variant, className }: OfficeCanvasProps) 
       ) : (
         <SceneErrorBoundary onReset={reset}>
           <Canvas
-            key={`${quality}:${generation}`}
+            key={`${quality}:${themeKey}:${generation}`}
             orthographic
             dpr={config.dpr}
             shadows={config.shadows ? { enabled: true, type: THREE.PCFShadowMap } : false}
@@ -157,7 +160,7 @@ export default function OfficeCanvas({ variant, className }: OfficeCanvasProps) 
             aria-label={officeString(locale, 'canvasLabel')}
             style={{ touchAction: variant === 'preview' ? 'pan-y' : 'none' }}
             onCreated={({ gl }) => {
-              gl.setClearColor(BACKGROUND, 1);
+              gl.setClearColor(themeBackground(), 1);
             }}
           >
             <SceneContext.Provider value={ctx}>

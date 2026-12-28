@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import { DESK_CLUSTERS, FLOOR, PLACES } from '../layout.ts';
-import { carpetTexture, doorMatTexture, loungeRugTexture, tileTexture, woodFloorTexture, workspaceRugTexture } from '../textures.ts';
+import { activeTheme } from '../materials.ts';
+import type { ThemeId } from '../themes.ts';
+import { carpetTexture, doorMatTexture, loungeRugTexture, mainFloorTexture, tileTexture, workspaceRugTexture } from '../textures.ts';
 
 interface FloorProps {
   /** Click on empty floor (not after a drag). */
@@ -17,10 +19,12 @@ const WORKSPACE_RUGS = DESK_CLUSTERS.map((c) => {
   return { x: (minX + maxX) / 2, z: c.cz, w: maxX - minX, d: 3.8 };
 });
 
-/** Wood floor + zone overlays (kitchen tiles, meeting carpet, rugs). Receives shadows. */
+const FLOOR_ROUGHNESS: Record<ThemeId, number> = { office: 0.72, castle: 0.9, space: 0.45 };
+
+/** Main floor of the theme (wood, flagstones, metal deck) + zone overlays (kitchen tiles, meeting carpet, rugs). Receives shadows. */
 export function Floor({ onEmptyClick }: FloorProps) {
   const tex = useMemo(
-    () => ({ wood: woodFloorTexture(), tile: tileTexture(), carpet: carpetTexture(), rug: loungeRugTexture(), mat: doorMatTexture(), work: workspaceRugTexture() }),
+    () => ({ main: mainFloorTexture(), tile: tileTexture(), carpet: carpetTexture(), rug: loungeRugTexture(), mat: doorMatTexture(), work: workspaceRugTexture() }),
     [],
   );
   const w = FLOOR.maxX - FLOOR.minX;
@@ -40,7 +44,7 @@ export function Floor({ onEmptyClick }: FloorProps) {
     <group name="floor">
       <mesh rotation={ROT} position={[(FLOOR.minX + FLOOR.maxX) / 2, 0, (FLOOR.minZ + FLOOR.maxZ) / 2]} receiveShadow onClick={onClick}>
         <planeGeometry args={[w, d]} />
-        <meshStandardMaterial map={tex.wood} roughness={0.72} metalness={0} />
+        <meshStandardMaterial map={tex.main} roughness={FLOOR_ROUGHNESS[activeTheme()]} metalness={0} />
       </mesh>
       <mesh rotation={ROT} position={[(k.minX + k.maxX) / 2, 0.003, (k.minZ + k.maxZ) / 2]} receiveShadow>
         <planeGeometry args={[k.maxX - k.minX, k.maxZ - k.minZ]} />
