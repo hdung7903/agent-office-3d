@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `npm start` on a busy port (and the other early exits in `scripts/start.mjs`) now exits with the
   intended code on Windows with Node 24 instead of crashing in libuv while the port-probe handle
   was still closing. CI now also runs Windows with Node 24 (#22).
+### Added
+
+- **Floors by folder** (opt-in): a `companies` list in `config.json` gives each company a floor,
+  matched by the folder that holds the session. Each floor is a full office with its own desks;
+  sessions in no listed folder go to *Other*. A floor bar shows agent counts and who is waiting,
+  and picking an agent in the sidebar goes to its floor. No `companies`, no change. Only company
+  names reach the browser; the hook sends nothing new (#9).
 
 ## [0.2.0] — 2026-12-15
 
