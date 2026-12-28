@@ -6,6 +6,8 @@
  */
 import { create } from 'zustand';
 import { floorOf } from './floors.ts';
+
+import { canChatWith } from '../../shared/chat.ts';
 import type { ActivityEntry, AgentSnapshot, OfficeSnapshot, ProviderId } from '../../shared/protocol.ts';
 
 export type DataMode = 'live' | 'demo';
@@ -109,10 +111,13 @@ export interface OfficeStore {
   chats: Record<string, ChatMessage[]>;
   /** Agent whose chat panel is open. */
   chatKey: string | null;
+  /** Provider ids with a working chat adapter on the connected service (from GET /api/chat). */
+  chatProviders: string[];
 
   // data source actions
   setConnection: (patch: Partial<ConnectionInfo>) => void;
   applySnapshot: (snapshot: OfficeSnapshot) => void;
+  setChatProviders: (providers: string[]) => void;
   upsertAgent: (agent: AgentSnapshot) => void;
   removeAgent: (key: string) => void;
   pushActivity: (entry: ActivityEntry) => void;
@@ -225,8 +230,17 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   pointerLocked: false,
   chats: {},
   chatKey: null,
+  chatProviders: [],
 
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
+
+  setChatProviders: (providers) =>
+    set(() => {
+      const next = [...new Set(providers.filter((p) => typeof p === 'string'))];
+      const prev = get().chatProviders;
+      if (next.length === prev.length && next.every((p, i) => p === prev[i])) return {};
+      return { chatProviders: next };
+    }),
 
   applySnapshot: (snapshot) =>
     set(() => {
@@ -283,6 +297,7 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
       viewAgentKey: null,
       chatKey: null,
       chats: {},
+      chatProviders: [],
       viewMode: s.viewMode === 'agentView' ? 'firstPerson' : s.viewMode,
       filters: { project: null, session: null },
       connection: { ...s.connection, floors: [] },
@@ -319,7 +334,12 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
     }),
   setNearby: (key) => set((s) => (s.nearbyKey === key ? {} : { nearbyKey: key })),
   setPointerLocked: (locked) => set((s) => (s.pointerLocked === locked ? {} : { pointerLocked: locked })),
-  openChat: (key) => set((s) => (s.agents[key] ? { chatKey: key } : {})),
+  openChat: (key) =>
+    set((s) => {
+      const agent = s.agents[key];
+      if (!agent || !canChatWith(agent, s.connection.mode, s.chatProviders)) return {};
+      return { chatKey: key };
+    }),
   closeChat: () => set({ chatKey: null }),
   pushChat: (key, msg) =>
     set((s) => {
