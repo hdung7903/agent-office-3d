@@ -270,6 +270,30 @@ describe('Claude Code chat adapter', () => {
     ]);
   });
 
+  it('skips an empty first result and answers with the real turn (#24)', async () => {
+    const adapter = createClaudeCodeChat({
+      resolveBin: () => '/c',
+      spawnFn: fakeSpawn(
+        [
+          { type: 'result', is_error: false, result: '' },
+          { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Oi!' } } },
+          { type: 'result', is_error: false, result: 'Oi!' },
+        ],
+        {},
+      ),
+    });
+    expect(await run(adapter, agentFor(projectDir))).toEqual([{ type: 'start' }, { type: 'delta', text: 'Oi!' }, { type: 'done', text: 'Oi!' }]);
+  });
+
+  it('tells an outdated CLI apart from other failures (#24)', async () => {
+    const result = 'Claude Code 2.1.234 does not support this model; version 2.1.280 or newer is required.';
+    const adapter = createClaudeCodeChat({ resolveBin: () => '/c', spawnFn: fakeSpawn([{ type: 'result', is_error: true, result }], {}) });
+    const out = await run(adapter, agentFor(projectDir));
+    expect(out.at(-1)).toEqual({ type: 'error', code: 'cli_outdated' });
+    // Only the code reaches the browser, never the CLI's own text.
+    expect(JSON.stringify(out)).not.toContain('2.1.234');
+  });
+
   it('refuses agents without a project folder or a valid session id', async () => {
     const adapter = createClaudeCodeChat({ resolveBin: () => '/usr/bin/claude', spawnFn: fakeSpawn([], {}) });
     expect(await run(adapter, agentFor(projectDir, { projectPath: undefined }))).toEqual([{ type: 'error', code: 'no_project' }]);

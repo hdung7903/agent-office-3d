@@ -38,6 +38,7 @@ function hookEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   delete e.AGENT_OFFICE_PORT;
   delete e.AGENT_OFFICE_DISABLED;
   delete e.AGENT_OFFICE_DEBUG;
+  delete e.CLAUDE_PROJECT_DIR; // set when the tests themselves run inside Claude Code
   return { ...e, ...extra };
 }
 
@@ -146,6 +147,15 @@ describe('integrations/claude-code/hook.mjs (spawned)', () => {
     });
     expect(JSON.stringify(req.body)).not.toContain('TOP SECRET');
     expect(JSON.stringify(req.body)).not.toContain('transcript');
+  });
+
+  it('reports the project root when the session moved into a subfolder (#24)', async () => {
+    writeConfig(port);
+    received.length = 0;
+    const payload = { session_id: SID, hook_event_name: 'UserPromptSubmit', cwd: '/home/dev/shop/packages/api' };
+    await runHook(JSON.stringify(payload), { CLAUDE_PROJECT_DIR: '/home/dev/shop' });
+    await waitFor(() => received.length === 1);
+    expect((received[0].body.payload as Record<string, unknown>).cwd).toBe('/home/dev/shop');
   });
 
   it('honours AGENT_OFFICE_PORT and shareFileNames', async () => {

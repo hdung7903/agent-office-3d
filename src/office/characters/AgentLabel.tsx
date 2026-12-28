@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { AgentSnapshot, AgentState } from '../../../shared/protocol.ts';
@@ -7,6 +6,7 @@ import { useT } from '../../i18n/index.ts';
 import { useOfficeStore } from '../../state/store.ts';
 import type { AgentSim } from './crowd.ts';
 import { useLabelLayout, type LabelEntry } from './labelLayout.ts';
+import { SceneHtml } from '../util/SceneHtml.tsx';
 
 const STATE_TEXT: Record<AgentState, string> = {
   available: 'text-state-available',
@@ -102,7 +102,7 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
   return (
     <group ref={anchor} position={[0, y, 0]}>
       {/* Expanded (hovered/selected) tags render above the compact ones. */}
-      <Html zIndexRange={expanded ? EXPANDED_Z : COMPACT_Z} pointerEvents="none">
+      <SceneHtml zIndexRange={expanded ? EXPANDED_Z : COMPACT_Z}>
         <div style={{ transform: 'translate(-50%, -100%)' }}>
           <div ref={inner} style={{ transformOrigin: '50% 100%' }} className="flex flex-col items-center">
             <button
@@ -134,7 +134,7 @@ export function AgentLabel({ agent, sim, selected, hovered, y }: Props) {
             <span className="-mt-px h-1.5 w-px bg-white/25" />
           </div>
         </div>
-      </Html>
+      </SceneHtml>
     </group>
   );
 }

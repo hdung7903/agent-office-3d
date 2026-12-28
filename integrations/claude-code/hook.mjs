@@ -108,7 +108,9 @@ export function sanitizePayload(raw, options = {}) {
     if (value !== undefined) out[key] = value;
   };
 
-  put('cwd', cleanString(raw.cwd, 1024));
+  // The project root, not the current directory: a `cd` inside Bash moves raw.cwd into a subfolder,
+  // which would rename the project and break `--resume` for the chat (#24).
+  put('cwd', cleanString(process.env.CLAUDE_PROJECT_DIR, 1024) ?? cleanString(raw.cwd, 1024));
   put('agent_id', matching(raw.agent_id, RE_ID));
   put('agent_type', cleanString(raw.agent_type, 64));
   const toolName = matching(raw.tool_name, RE_TOOL);

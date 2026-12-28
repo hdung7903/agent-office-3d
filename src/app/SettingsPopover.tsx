@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useT } from '../i18n/index.ts';
+import { THEMES, type ThemeId } from '../office/themes.ts';
 import { DEFAULT_SETTINGS, useOfficeStore, type Locale, type Quality } from '../state/store.ts';
 import { useRestoreFocus } from './hooks.ts';
 import { IconClose } from './icons.tsx';
@@ -54,6 +55,17 @@ export function SettingsPopover({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="divide-y divide-ink-800">
+        <div className={row}>
+          <span className={label}>{t('app.settings.theme')}</span>
+          <Segmented<ThemeId>
+            size="sm"
+            label={t('app.settings.theme')}
+            value={settings.theme}
+            onChange={(theme) => update({ theme })}
+            options={THEMES.map((id) => ({ value: id, label: t(`app.settings.theme.${id}`) }))}
+          />
+        </div>
+
         <div className={row}>
           <span className={label}>{t('app.settings.quality')}</span>
           <Segmented<Quality>
@@ -146,6 +158,7 @@ export function SettingsPopover({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={() =>
               update({
+                theme: DEFAULT_SETTINGS.theme,
                 quality: DEFAULT_SETTINGS.quality,
                 animations: DEFAULT_SETTINGS.animations,
                 animationSpeed: DEFAULT_SETTINGS.animationSpeed,

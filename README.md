@@ -78,6 +78,7 @@ isometric office, so you can tell at a glance.
 - **Honest states** — `available`, `working`, `waiting`, `done`, `error`, `disconnected`,
   `unknown`. Errors only come from real failure events; silence becomes `unknown`, never `error`.
 - **Many sessions and projects** — filter by project or session, see who needs attention first.
+- **Three looks** — the classic office, a castle or a space station (Settings → *Look*).
 - **Camera controls** — orbit, zoom, pan, focus a character, follow it around.
 - **First person** — walk among your agents, look through their eyes at their live monitor, and
   (opt-in) talk to a read-only copy of them.
@@ -361,10 +362,10 @@ Deep dive: [docs/architecture.md](docs/architecture.md) · adapters: [docs/adapt
 
 - [x] Claude Code adapter with subagents, 3D office, demo mode, EN/PT-BR (v0.1)
 - [x] First person, see as the agent, opt-in chat with a read-only copy of the agent (v0.2)
-- [x] OpenCode adapter — live monitoring via a native plugin (events + tool hooks, subagents, permissions)
+- [x] OpenCode adapter, floors per folder, castle and space station looks (v0.3)
 - [ ] OpenAI Codex and Google Antigravity support, then other agents (OpenCode chat adapter, Gemini CLI, OpenClaw)
-- [ ] More maps: futuristic office, house, spaceship
-- [ ] Floors per folder, rooms per project — suggested by [@vellosuite](https://github.com/vellosuite) ([#9](https://github.com/vitormenoli/agent-office-3d/issues/9))
+- [ ] More maps: new layouts to walk around (house, spaceship)
+- [ ] Rooms per project — suggested by [@vellosuite](https://github.com/vellosuite) ([#9](https://github.com/vitormenoli/agent-office-3d/issues/9))
 
 The full list, with credits, is in [ROADMAP.md](ROADMAP.md) — and on the board inside the office.
 

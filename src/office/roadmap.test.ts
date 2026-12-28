@@ -15,7 +15,7 @@ describe('roadmap board + maps registry', () => {
       'Suporte ao Google Antigravity',
       'Outros agentes de IA',
       'Mais mapas: escritório futurista · casa · nave espacial',
-      'Andares por pasta, salas por projeto',
+      'Salas por projeto',
     ]);
     expect(pt[4].credit).toBe('sugestão de @vellosuite');
     expect(roadmapLines('en')[3].text).toBe('More maps: futuristic office · house · spaceship');

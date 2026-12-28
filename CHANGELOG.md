@@ -7,22 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [0.3.0] — 2026-12-28
 
-- A session waiting on the user (a permission prompt or a question) is no longer removed from the
-  office after 3 h of inactivity.
-- `npm start` on a busy port (and the other early exits in `scripts/start.mjs`) now exits with the
-  intended code on Windows with Node 24 instead of crashing in libuv while the port-probe handle
-  was still closing. CI now also runs Windows with Node 24 (#22).
 ### Added
 
+- **Themes** (Settings → *Look*): the same office as a **castle** (stone walls, battlements, torches
+  and banners, by [@jaredoxi](https://github.com/jaredoxi), #28) or as a **space station** (metal
+  deck, stars, a ringed planet outside the windows). The original office stays the default, and
+  desks, paths and camera are the same in all of them.
 - **Floors by folder** (opt-in): a `companies` list in `config.json` gives each company a floor,
   matched by the folder that holds the session. Each floor is a full office with its own desks;
   sessions in no listed folder go to *Other*. A floor bar shows agent counts and who is waiting,
   and picking an agent in the sidebar goes to its floor. No `companies`, no change. Only company
   names reach the browser; the hook sends nothing new (#9).
-### Added
-
 - **OpenCode integration (live monitoring)** — an OpenCode 2.6+ V2 plugin
   (`integrations/opencode/`) that runs inside the OpenCode server, subscribes to lifecycle events
   (`ctx.event.subscribe`) and the tool hooks (`ctx.tool.hook`), resolves session/subagent metadata
@@ -52,12 +49,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (user config + current project) through `uninstallPlugin`; `--purge-data` still only runs when
   nothing was left behind.
 - Landing page: the roadmap lists OpenCode under "Available today" (live monitoring) and the FAQ
-  and uninstall copy mention OpenCode and `opencode:*` commands; roadmap lead/tag updated to v0.2.
+  and uninstall copy mention OpenCode and `opencode:*` commands; roadmap lead/tag updated to v0.3.
 - OpenCode plugin: bookkeeping (session metadata, started flags, caches and the dedupe sets for
   stream events and tool calls) is now shared process-wide by every plugin instance loaded in one
   OpenCode server. OpenCode loads one instance per project location and each receives the same
   event stream, so with several project locations active the same event could be reported two or
   three times (tripled activity entries and tool counts, duplicate `session.start`).
+
+### Fixed
+
+- A session waiting on the user (a permission prompt or a question) is no longer removed from the
+  office after 3 h of inactivity.
+- `npm start` on a busy port (and the other early exits in `scripts/start.mjs`) now exits with the
+  intended code on Windows with Node 24 instead of crashing in libuv while the port-probe handle
+  was still closing. CI now also runs Windows with Node 24 (#22).
+- Agent chat: an empty first result from a resumed session no longer ends the answer with an empty
+  balloon, and a Claude Code too old for the model now says so instead of a generic failure (#24).
+- The Claude Code hook reports the project root (`CLAUDE_PROJECT_DIR`) instead of the current
+  directory, so a `cd` into a subfolder no longer renames the project or breaks the chat (#24).
+- Switching from Live to Demo no longer logs a React `removeChild` error (#19).
+
+### Dependencies
+
+- Dependabot updates #31, #36, #37, #38, #40 and #41. three.js 0.188 and TypeScript 7 wait for the
+  libraries that depend on them.
+
+### Thanks
+
+- [@JoaoV1t0r](https://github.com/JoaoV1t0r) (OpenCode, #27), [@vellosuite](https://github.com/vellosuite)
+  (floors, #18), [@jaredoxi](https://github.com/jaredoxi) (castle, #28),
+  [@kolinabir](https://github.com/kolinabir) (#25), [@kanalia7355](https://github.com/kanalia7355)
+  (#30), and [@mentorbionline](https://github.com/mentorbionline) and
+  [@leonardokarpinski](https://github.com/leonardokarpinski) for the detailed bug reports.
 
 ## [0.2.0] — 2026-12-15
 

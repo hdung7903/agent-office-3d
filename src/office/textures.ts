@@ -5,7 +5,8 @@
  * ('Space Grotesk Variable' / 'JetBrains Mono Variable', bundled via @fontsource) are ready.
  */
 import * as THREE from 'three';
-import { BRAND, PALETTE } from './materials.ts';
+import { activeTheme, BRAND, PALETTE } from './materials.ts';
+import type { ThemeId } from './themes.ts';
 import { mulberry32 } from './util/random.ts';
 
 export const SANS = '"Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif';
@@ -45,9 +46,10 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
-/** Create (or reuse) a cached canvas texture. `text` textures redraw after fonts load. */
+/** Create (or reuse) a cached canvas texture (one per theme). `text` textures redraw after fonts load. */
 export function canvasTexture(key: string, w: number, h: number, draw: Draw, opts: { text?: boolean; repeat?: [number, number]; anisotropy?: number; srgb?: boolean } = {}): THREE.CanvasTexture {
-  const hit = cache.get(key);
+  const id = `${activeTheme()}:${key}`;
+  const hit = cache.get(id);
   if (hit) return hit;
   const canvas = makeCanvas(w, h);
   const ctx = canvas.getContext('2d')!;
@@ -66,7 +68,7 @@ export function canvasTexture(key: string, w: number, h: number, draw: Draw, opt
       tex.needsUpdate = true;
     });
   }
-  cache.set(key, tex);
+  cache.set(id, tex);
   return tex;
 }
 
@@ -203,8 +205,70 @@ export function stoneFloorTexture(): THREE.CanvasTexture {
   );
 }
 
+/** Space station deck: metal plates with bolts and a few lit seams, texture = 2 m × 2 m. */
+export function metalFloorTexture(): THREE.CanvasTexture {
+  return canvasTexture(
+    'floor-metal',
+    1024,
+    1024,
+    (ctx, w, h) => {
+      const rng = mulberry32(17);
+      const n = 2;
+      const s = w / n;
+      ctx.fillStyle = '#39435a';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) {
+          const x = i * s;
+          const y = j * s;
+          ctx.fillStyle = shade(PALETTE.floorWood, (rng() - 0.5) * 0.08);
+          roundRect(ctx, x + 6, y + 6, s - 12, s - 12, 22);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+          ctx.lineWidth = 3;
+          roundRect(ctx, x + 12, y + 12, s - 24, s - 24, 18);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(20,26,40,0.5)';
+          for (const bx of [40, s - 40])
+            for (const by of [40, s - 40]) {
+              ctx.beginPath();
+              ctx.arc(x + bx, y + by, 8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          if ((i + j) % 2 === 0) {
+            // anti-slip grip
+            ctx.fillStyle = 'rgba(20,26,40,0.16)';
+            for (let k = 0; k < 7; k++) ctx.fillRect(x + 110, y + 130 + k * 42, s - 220, 14);
+          }
+        }
+      ctx.fillStyle = PALETTE.torch;
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(0, s - 3, w, 6);
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 9000; i++) {
+        ctx.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(rng() * w, rng() * h, 2, 2);
+      }
+    },
+    { repeat: [26 / 2, 18 / 2], anisotropy: 8 },
+  );
+}
+
+const FLOORS: Record<ThemeId, () => THREE.CanvasTexture> = { office: woodFloorTexture, castle: stoneFloorTexture, space: metalFloorTexture };
+
+/** Main floor of the active theme. */
+export const mainFloorTexture = (): THREE.CanvasTexture => FLOORS[activeTheme()]();
+
+const TILE_COLORS: Record<ThemeId, readonly [string, string, string]> = {
+  office: ['#e9e3d7', '#d9d2c4', '#b9b0a0'],
+  castle: ['#9a5a3c', '#7a4630', '#4a3a2e'],
+  space: ['#d3dce8', '#b9c5d5', '#6d7b92'],
+};
+const CARPET_COLORS: Record<ThemeId, string> = { office: '#6d8571', castle: '#6a2424', space: '#34457a' };
+
 /** Kitchen tiles: one tile 0.4 m, texture = 4×4 tiles (1.6 m). */
 export function tileTexture(): THREE.CanvasTexture {
+  const [light, dark, grout] = TILE_COLORS[activeTheme()];
   return canvasTexture(
     'floor-tile',
     512,
@@ -214,11 +278,11 @@ export function tileTexture(): THREE.CanvasTexture {
       const s = w / n;
       for (let i = 0; i < n; i++)
         for (let j = 0; j < n; j++) {
-          ctx.fillStyle = (i + j) % 2 === 0 ? '#9a5a3c' : '#7a4630' // terracotta castle-kitchen tiles;
+          ctx.fillStyle = (i + j) % 2 === 0 ? light : dark;
           ctx.fillRect(i * s, j * s, s, s);
         }
-      ctx.strokeStyle = '#4a3a2e';
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = grout;
+      ctx.lineWidth = 4;
       for (let i = 0; i <= n; i++) {
         ctx.beginPath();
         ctx.moveTo(i * s, 0);
@@ -239,7 +303,7 @@ export function carpetTexture(): THREE.CanvasTexture {
     256,
     256,
     (ctx, w, h) => {
-      ctx.fillStyle = '#6a2424'; // crimson council-chamber carpet
+      ctx.fillStyle = CARPET_COLORS[activeTheme()];
       ctx.fillRect(0, 0, w, h);
       const rng = mulberry32(3);
       for (let i = 0; i < 2600; i++) {
@@ -316,7 +380,7 @@ export function doorMatTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#4a433c';
     for (let y = 14; y < h; y += 16) ctx.fillRect(14, y, w - 28, 7);
-    ctx.strokeStyle = PALETTE.gold;
+    ctx.strokeStyle = PALETTE.torch;
     ctx.globalAlpha = 0.7;
     ctx.lineWidth = 6;
     ctx.strokeRect(10, 10, w - 20, h - 20);
@@ -368,66 +432,185 @@ export function ringTexture(): THREE.CanvasTexture {
   });
 }
 
+/** Daylight over a distant skyline. */
+const officeSky: Draw = (ctx, w, h) => {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#9fcdf2');
+  g.addColorStop(0.55, '#d9ecf7');
+  g.addColorStop(1, '#fff1dc');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  const rng = mulberry32(5);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (let i = 0; i < 6; i++) {
+    const cx = rng() * w;
+    const cy = 40 + rng() * 120;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.ellipse(cx + k * 22 - 30, cy + Math.sin(k) * 6, 34, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // distant skyline
+  let x = 0;
+  while (x < w) {
+    const bw = 24 + rng() * 46;
+    const bh = 40 + rng() * 110;
+    ctx.fillStyle = rng() < 0.5 ? 'rgba(150,175,195,0.55)' : 'rgba(170,192,208,0.5)';
+    ctx.fillRect(x, h - bh, bw, bh);
+    x += bw + 2;
+  }
+  // trees
+  ctx.fillStyle = 'rgba(110,150,110,0.75)';
+  for (let i = 0; i < 14; i++) {
+    ctx.beginPath();
+    ctx.arc(rng() * w, h - 8 + rng() * 10, 18 + rng() * 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+};
+
+/** Dusk over the kingdom, with a distant keep. */
+const castleSky: Draw = (ctx, w, h) => {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  // dusk over the kingdom: deep blue above, ember-orange at the horizon
+  g.addColorStop(0, '#2c3a66');
+  g.addColorStop(0.5, '#8a6a8c');
+  g.addColorStop(0.8, '#e59a5c');
+  g.addColorStop(1, '#f6c27a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  const rng = mulberry32(5);
+  // a few stars
+  ctx.fillStyle = 'rgba(255,248,220,0.8)';
+  for (let i = 0; i < 40; i++) ctx.fillRect(rng() * w, rng() * h * 0.4, 1.5, 1.5);
+  // wispy clouds
+  ctx.fillStyle = 'rgba(255,214,170,0.35)';
+  for (let i = 0; i < 5; i++) {
+    const cx = rng() * w;
+    const cy = 80 + rng() * 120;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 70 + rng() * 50, 7 + rng() * 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // rolling hills
+  const hill = (base: number, amp: number, color: string, seed: number) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += 8) ctx.lineTo(x, h - base - Math.sin(x * 0.012 + seed) * amp - Math.sin(x * 0.031 + seed * 2) * amp * 0.4);
+    ctx.lineTo(w, h);
+    ctx.fill();
+  };
+  hill(95, 22, 'rgba(70,62,92,0.85)', 1);
+  // a distant keep on the far hill
+  ctx.fillStyle = 'rgba(52,46,72,0.95)';
+  const kx = w * 0.68;
+  ctx.fillRect(kx, h - 190, 46, 90);
+  ctx.fillRect(kx - 30, h - 150, 26, 50);
+  ctx.fillRect(kx + 50, h - 160, 24, 60);
+  for (let i = 0; i < 4; i++) ctx.fillRect(kx + i * 13, h - 200, 8, 10);
+  ctx.beginPath();
+  ctx.moveTo(kx - 32, h - 150);
+  ctx.lineTo(kx - 17, h - 178);
+  ctx.lineTo(kx - 2, h - 150);
+  ctx.fill();
+  hill(55, 16, 'rgba(44,58,44,0.95)', 4);
+  // forest
+  ctx.fillStyle = 'rgba(30,44,32,1)';
+  for (let i = 0; i < 40; i++) {
+    const tx = rng() * w;
+    const th = 22 + rng() * 26;
+    ctx.beginPath();
+    ctx.moveTo(tx - 9, h - 20);
+    ctx.lineTo(tx, h - 20 - th);
+    ctx.lineTo(tx + 9, h - 20);
+    ctx.fill();
+  }
+  ctx.fillRect(0, h - 22, w, 22);
+};
+
+/** Deep space: stars, a nebula and a ringed planet. */
+/** Planets of the space theme, already lit from the upper left (they are drawn unlit). */
+export function planetTexture(kind: 'gas' | 'moon'): THREE.CanvasTexture {
+  return canvasTexture(`planet-${kind}`, 512, 256, (ctx, w, h) => {
+    const rng = mulberry32(kind === 'gas' ? 5 : 9);
+    if (kind === 'gas') {
+      const bands = ['#7c3f34', '#c9744c', '#e6a56c', '#d98a55', '#f0c48c', '#b9623f', '#e2965e', '#8f4a39'];
+      const bh = h / bands.length;
+      bands.forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.moveTo(0, i * bh);
+        // whole waves, so the seam at the back matches
+        for (let x = 0; x <= w; x += 16) ctx.lineTo(x, i * bh + Math.sin((x / w) * Math.PI * 2 * (2 + (i % 3))) * 4);
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.fill();
+      });
+    } else {
+      ctx.fillStyle = '#aeb6c8';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 46; i++) {
+        ctx.fillStyle = rng() < 0.6 ? 'rgba(70,78,104,0.35)' : 'rgba(235,240,255,0.25)';
+        ctx.beginPath();
+        ctx.arc(rng() * w, h * (0.12 + rng() * 0.76), 4 + rng() * 17, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const shadow = ctx.createLinearGradient(0, 0, 0, h);
+    shadow.addColorStop(0, 'rgba(255,255,255,0.18)');
+    shadow.addColorStop(0.45, 'rgba(10,8,30,0.05)');
+    shadow.addColorStop(1, 'rgba(6,6,24,0.88)');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(0, 0, w, h);
+  });
+}
+
+const spaceSky: Draw = (ctx, w, h) => {
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, '#070a1c');
+  g.addColorStop(0.55, '#141a42');
+  g.addColorStop(1, '#2a1c4e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  const rng = mulberry32(9);
+  for (let i = 0; i < 4; i++) {
+    const x = rng() * w;
+    const y = rng() * h;
+    const r = 90 + rng() * 80;
+    const n = ctx.createRadialGradient(x, y, 0, x, y, r);
+    n.addColorStop(0, i % 2 ? 'rgba(120,80,220,0.35)' : 'rgba(60,150,230,0.3)');
+    n.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = n;
+    ctx.fillRect(0, 0, w, h);
+  }
+  for (let i = 0; i < 220; i++) {
+    const s = rng() < 0.12 ? 2.6 : 1.3;
+    ctx.fillStyle = `rgba(255,255,255,${(0.4 + rng() * 0.6).toFixed(2)})`;
+    ctx.fillRect(rng() * w, rng() * h, s, s);
+  }
+  const px = w * 0.62;
+  const py = h * 0.46;
+  const p = ctx.createRadialGradient(px - 24, py - 24, 6, px, py, 66);
+  p.addColorStop(0, '#ffd9a8');
+  p.addColorStop(0.6, '#e08a5c');
+  p.addColorStop(1, '#6a2f4e');
+  ctx.fillStyle = p;
+  ctx.beginPath();
+  ctx.arc(px, py, 62, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,225,190,0.7)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.ellipse(px, py, 108, 24, -0.35, 0.18, Math.PI - 0.18);
+  ctx.stroke();
+};
+
+const SKIES: Record<ThemeId, Draw> = { office: officeSky, castle: castleSky, space: spaceSky };
+
 /** Daylight seen through the windows: sky gradient, soft clouds, distant skyline. */
 export function skyTexture(): THREE.CanvasTexture {
-  return canvasTexture('sky', 512, 384, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    // dusk over the kingdom: deep blue above, ember-orange at the horizon
-    g.addColorStop(0, '#2c3a66');
-    g.addColorStop(0.5, '#8a6a8c');
-    g.addColorStop(0.8, '#e59a5c');
-    g.addColorStop(1, '#f6c27a');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    const rng = mulberry32(5);
-    // a few stars
-    ctx.fillStyle = 'rgba(255,248,220,0.8)';
-    for (let i = 0; i < 40; i++) ctx.fillRect(rng() * w, rng() * h * 0.4, 1.5, 1.5);
-    // wispy clouds
-    ctx.fillStyle = 'rgba(255,214,170,0.35)';
-    for (let i = 0; i < 5; i++) {
-      const cx = rng() * w;
-      const cy = 80 + rng() * 120;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 70 + rng() * 50, 7 + rng() * 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // rolling hills
-    const hill = (base: number, amp: number, color: string, seed: number) => {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let x = 0; x <= w; x += 8) ctx.lineTo(x, h - base - Math.sin(x * 0.012 + seed) * amp - Math.sin(x * 0.031 + seed * 2) * amp * 0.4);
-      ctx.lineTo(w, h);
-      ctx.fill();
-    };
-    hill(95, 22, 'rgba(70,62,92,0.85)', 1);
-    // a distant keep on the far hill
-    ctx.fillStyle = 'rgba(52,46,72,0.95)';
-    const kx = w * 0.68;
-    ctx.fillRect(kx, h - 190, 46, 90);
-    ctx.fillRect(kx - 30, h - 150, 26, 50);
-    ctx.fillRect(kx + 50, h - 160, 24, 60);
-    for (let i = 0; i < 4; i++) ctx.fillRect(kx + i * 13, h - 200, 8, 10);
-    ctx.beginPath();
-    ctx.moveTo(kx - 32, h - 150);
-    ctx.lineTo(kx - 17, h - 178);
-    ctx.lineTo(kx - 2, h - 150);
-    ctx.fill();
-    hill(55, 16, 'rgba(44,58,44,0.95)', 4);
-    // forest
-    ctx.fillStyle = 'rgba(30,44,32,1)';
-    for (let i = 0; i < 40; i++) {
-      const tx = rng() * w;
-      const th = 22 + rng() * 26;
-      ctx.beginPath();
-      ctx.moveTo(tx - 9, h - 20);
-      ctx.lineTo(tx, h - 20 - th);
-      ctx.lineTo(tx + 9, h - 20);
-      ctx.fill();
-    }
-    ctx.fillRect(0, h - 22, w, 22);
-  });
+  return canvasTexture('sky', 512, 384, SKIES[activeTheme()]);
 }
 
 /* --------------------------------- Badges --------------------------------- */

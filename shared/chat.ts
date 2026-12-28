@@ -65,6 +65,7 @@ export type ChatErrorCode =
   | 'busy'
   | 'cli_not_found'
   | 'timeout'
+  | 'cli_outdated'
   | 'agent_failed'
   | 'aborted';
 

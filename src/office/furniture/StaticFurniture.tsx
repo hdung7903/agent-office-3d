@@ -1,6 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { buildCastle } from './castle.ts';
+import { activeTheme } from '../materials.ts';
 import { Kit } from './kit.ts';
+import { buildStation } from './station.ts';
 import { buildRoom } from './room.ts';
 import { buildWorkspace } from './workspace.ts';
 import { buildZones } from './zones.ts';
@@ -12,7 +14,8 @@ export function StaticFurniture({ detail, glow }: { detail: boolean; glow: numbe
     buildRoom(kit);
     buildWorkspace(kit);
     buildZones(kit);
-    buildCastle(kit);
+    if (activeTheme() === 'castle') buildCastle(kit);
+    if (activeTheme() === 'space') buildStation(kit);
     return kit.build();
   }, [detail, glow]);
 

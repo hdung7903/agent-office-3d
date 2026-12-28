@@ -66,6 +66,7 @@ const ERROR_KEYS: Record<string, string> = {
   rate_limited: 'chat.error.busy',
   cli_not_found: 'chat.error.cli',
   timeout: 'chat.error.timeout',
+  cli_outdated: 'chat.error.outdated',
   agent_failed: 'chat.error.failed',
   aborted: 'chat.error.failed',
   network: 'chat.error.network',

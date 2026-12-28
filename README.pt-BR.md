@@ -85,6 +85,7 @@ subagente em um personagem num escritório isométrico, para você entender tudo
 - **Estados honestos** — disponível, trabalhando, aguardando, finalizado, erro, desconectado,
   desconhecido. Erros só vêm de eventos reais de falha; silêncio vira "desconhecido", nunca "erro".
 - **Várias sessões e projetos** — filtre por projeto ou sessão e veja quem precisa de atenção.
+- **Três visuais** — o escritório clássico, um castelo ou uma estação espacial (Ajustes → *Visual*).
 - **Controles de câmera** — girar, aproximar, mover, focar um personagem e segui-lo.
 - **Primeira pessoa** — ande entre os seus agentes, veja pelos olhos deles o monitor ao vivo e
   (opcional) converse com uma cópia somente leitura deles.
@@ -376,10 +377,10 @@ Aprofundamento: [docs/architecture.md](docs/architecture.md) · adaptadores:
 
 - [x] Adaptador do Claude Code com subagentes, escritório 3D, modo demonstração, EN/PT-BR (v0.1)
 - [x] Primeira pessoa, ver como o agente, conversa opcional com uma cópia somente leitura (v0.2)
-- [x] Adaptador do OpenCode — monitoramento ao vivo com plugin nativo (eventos + hooks de ferramenta, subagentes, permissões)
+- [x] Adaptador do OpenCode, andares por pasta, visual de castelo e de estação espacial (v0.3)
 - [ ] Suporte a OpenAI Codex e Google Antigravity, depois outros agentes (conversa no OpenCode, Gemini CLI, OpenClaw)
-- [ ] Mais mapas: escritório futurista, casa, nave espacial
-- [ ] Andares por pasta, salas por projeto — sugestão de [@vellosuite](https://github.com/vellosuite) ([#9](https://github.com/vitormenoli/agent-office-3d/issues/9))
+- [ ] Mais mapas: plantas novas pra andar dentro (casa, nave espacial)
+- [ ] Salas por projeto — sugestão de [@vellosuite](https://github.com/vellosuite) ([#9](https://github.com/vitormenoli/agent-office-3d/issues/9))
 
 A lista completa, com os créditos, está no [ROADMAP.md](ROADMAP.md) — e na placa dentro do escritório.
 

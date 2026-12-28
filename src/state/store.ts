@@ -5,6 +5,7 @@
  *  - the app shell (src/app/*): reads everything, dispatches UI actions
  */
 import { create } from 'zustand';
+import { DEFAULT_THEME, isThemeId, type ThemeId } from '../office/themes.ts';
 import { floorOf } from './floors.ts';
 import { canChatWith } from '../../shared/chat.ts';
 import type { ActivityEntry, AgentSnapshot, OfficeSnapshot, ProviderId } from '../../shared/protocol.ts';
@@ -37,6 +38,8 @@ export interface Settings {
   autoRotate: boolean;
   locale: Locale;
   sidebarOpen: boolean;
+  /** Look of the office (same layout in all of them). */
+  theme: ThemeId;
 }
 
 export interface Filters {
@@ -171,6 +174,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoRotate: false,
   locale: 'en',
   sidebarOpen: true,
+  theme: DEFAULT_THEME,
 };
 
 function loadSettings(): Settings {
@@ -201,6 +205,7 @@ export function sanitizeSettings(raw: unknown, base: Settings): Settings {
     autoRotate: bool(r.autoRotate, base.autoRotate),
     locale: LOCALES.includes(r.locale as Locale) ? (r.locale as Locale) : base.locale,
     sidebarOpen: bool(r.sidebarOpen, base.sidebarOpen),
+    theme: isThemeId(r.theme) ? r.theme : base.theme,
   };
 }
 
