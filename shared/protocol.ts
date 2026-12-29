@@ -14,7 +14,7 @@
 export const PROTOCOL_VERSION = 1;
 
 /** Providers. 'claude-code' and 'opencode' have implemented adapters; the rest are reserved for future ones. */
-export type ProviderId = 'claude-code' | 'codex' | 'opencode' | 'gemini-cli' | 'openclaw' | 'demo';
+export type ProviderId = 'claude-code' | 'codex' | 'opencode' | 'gemini-cli' | 'openclaw' | 'antigravity' | 'demo';
 
 /**
  * Visual/semantic state of an agent.

@@ -325,13 +325,13 @@ describe('registry', () => {
     expect(getAdapter('claude-code')?.id).toBe('claude-code');
     expect(getAdapter('opencode')).toBe(opencodeAdapter);
     expect(opencodeAdapter.implemented).toBe(true);
-    expect(listProviders()).toEqual(['claude-code', 'opencode']);
+    expect(listProviders()).toEqual(['claude-code', 'opencode', 'codex', 'antigravity']);
     const ids = listAdapters().map((a) => a.id);
     expect(ids).toEqual(expect.arrayContaining(['claude-code', 'opencode', 'codex', 'gemini-cli', 'openclaw']));
     const stub = listAdapters().find((a) => a.id === 'opencode')!;
     expect(stub.implemented).toBe(true);
-    expect(listAdapters().find((a) => a.id === 'codex')!.implemented).toBe(false);
-    expect(getAdapter('codex')).toBeUndefined();
+    expect(listAdapters().find((a) => a.id === 'gemini-cli')!.implemented).toBe(false);
+    expect(getAdapter('gemini-cli')).toBeUndefined();
     expect(getAdapter('nope')).toBeUndefined();
   });
 });

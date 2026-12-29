@@ -10,6 +10,7 @@ import type { ProviderId } from '../../shared/protocol.ts';
 import { claudeCodeAdapter } from './claude-code/index.ts';
 import { opencodeAdapter } from './opencode/index.ts';
 import { plannedAdapters } from './stubs.ts';
+import { antigravityAdapter, codexAdapter } from './hook-compatible.ts';
 
 const adapters = new Map<string, ProviderAdapter>();
 
@@ -27,6 +28,8 @@ export function resetAdapters(): void {
   registerAdapter(claudeCodeAdapter);
   registerAdapter(opencodeAdapter);
   for (const stub of plannedAdapters) registerAdapter(stub);
+  registerAdapter(codexAdapter);
+  registerAdapter(antigravityAdapter);
 }
 
 export function getAdapter(id: string): ProviderAdapter | undefined {

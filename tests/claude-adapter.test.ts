@@ -103,6 +103,7 @@ describe('event mapping', () => {
     PreCompact: 'compact',
     TaskCreated: 'task.created',
     TaskCompleted: 'task.completed',
+    Interrupt: 'turn.stop',
   };
 
   it.each(Object.entries(expected))('%s -> %s', (hook, kind) => {
@@ -245,20 +246,31 @@ describe('registry', () => {
   it('exposes claude-code, opencode and stubs', () => {
     resetAdapters();
     expect(getAdapter('claude-code')).toBe(claudeCodeAdapter);
-    expect(listProviders()).toEqual(['claude-code', 'opencode']);
+    expect(listProviders()).toEqual(['claude-code', 'opencode', 'codex', 'antigravity']);
     const ids = listAdapters().map((a) => a.id);
-    expect(ids).toEqual(expect.arrayContaining(['claude-code', 'codex', 'opencode', 'gemini-cli', 'openclaw']));
-    expect(getAdapter('codex')).toBeUndefined();
-    expect(listAdapters().find((a) => a.id === 'codex')!.normalize({}, NOW)).toEqual([]);
+    expect(ids).toEqual(expect.arrayContaining(['claude-code', 'codex', 'opencode', 'gemini-cli', 'openclaw', 'antigravity']));
+    expect(getAdapter('gemini-cli')).toBeUndefined();
+    expect(listAdapters().find((a) => a.id === 'gemini-cli')!.normalize({}, NOW)).toEqual([]);
     expect(getAdapter('nope')).toBeUndefined();
   });
 
   it('allows registering an adapter', () => {
-    registerAdapter({ id: 'codex', displayName: 'Codex (test)', implemented: true, normalize: () => [] });
-    expect(getAdapter('codex')?.displayName).toBe('Codex (test)');
-    expect(listProviders()).toContain('codex');
+    registerAdapter({ id: 'gemini-cli', displayName: 'Gemini (test)', implemented: true, normalize: () => [] });
+    expect(getAdapter('gemini-cli')?.displayName).toBe('Gemini (test)');
+    expect(listProviders()).toContain('gemini-cli');
     resetAdapters();
-    expect(getAdapter('codex')).toBeUndefined();
+    expect(getAdapter('gemini-cli')).toBeUndefined();
+  });
+
+  it('codex and antigravity reuse the Claude Code normalizer with their own provider id', () => {
+    resetAdapters();
+    const body = { v: 1, source: 'hook', ts: NOW, payload: { hook_event_name: 'PreToolUse', session_id: SID, cwd: '/w/proj', tool_name: 'shell' } };
+    const [cx] = getAdapter('codex')!.normalize(body, NOW);
+    expect(cx).toMatchObject({ provider: 'codex', kind: 'tool.start', sessionId: SID, projectName: 'proj', toolName: 'shell' });
+    const [ag] = getAdapter('antigravity')!.normalize(body, NOW);
+    expect(ag.provider).toBe('antigravity');
+    const [stop] = getAdapter('codex')!.normalize({ ...body, payload: { hook_event_name: 'Interrupt', session_id: SID } }, NOW);
+    expect(stop.kind).toBe('turn.stop');
   });
 });
 

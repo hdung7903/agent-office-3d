@@ -9,7 +9,7 @@
  * never read.
  */
 import { basename } from '../../../shared/engine.ts';
-import type { NormalizedEvent, NormalizedEventKind } from '../../../shared/protocol.ts';
+import type { NormalizedEvent, NormalizedEventKind, ProviderId } from '../../../shared/protocol.ts';
 
 /** Accepted clock skew between the hook timestamp and the time of receipt. */
 export const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +31,8 @@ export const CLAUDE_EVENT_MAP: Readonly<Record<string, NormalizedEventKind>> = O
   PreCompact: 'compact',
   TaskCreated: 'task.created',
   TaskCompleted: 'task.completed',
+  // Codex CLI hook names (same payload shape as Claude Code).
+  Interrupt: 'turn.stop',
 });
 
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
@@ -77,7 +79,7 @@ function validateEnvelope(body: unknown, receivedAt: number): { ts: number; payl
  * Convert one envelope into zero or one NormalizedEvent.
  * Never throws; returns [] for anything it cannot understand.
  */
-export function normalizeClaudeCode(body: unknown, receivedAt: number): NormalizedEvent[] {
+export function normalizeClaudeCode(body: unknown, receivedAt: number, provider: ProviderId = 'claude-code'): NormalizedEvent[] {
   try {
     const env = validateEnvelope(body, receivedAt);
     if (!env) return [];
@@ -97,7 +99,7 @@ export function normalizeClaudeCode(body: unknown, receivedAt: number): Normaliz
       if (!agentId) return [];
     }
 
-    const ev: NormalizedEvent = { provider: 'claude-code', kind, ts: env.ts, sessionId };
+    const ev: NormalizedEvent = { provider, kind, ts: env.ts, sessionId };
     if (agentId) ev.agentId = agentId;
 
     const agentType = cleanString(p.agent_type, 64);

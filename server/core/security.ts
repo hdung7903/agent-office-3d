@@ -128,7 +128,11 @@ export function isAllowedOrigin(
   if (origin === undefined) return true;
   const o = origin.trim().toLowerCase();
   if (allowedOrigins(port, { devMode: opts.devMode }).has(o)) return true;
-  if (opts.allowRemote && opts.hostHeader && o === `http://${opts.hostHeader.trim().toLowerCase()}`) return true;
+  if (opts.allowRemote && opts.hostHeader) {
+    const host = opts.hostHeader.trim().toLowerCase();
+    // Also accept https:// when served behind a TLS reverse proxy.
+    if (o === `http://${host}` || o === `https://${host}`) return true;
+  }
   return false;
 }
 

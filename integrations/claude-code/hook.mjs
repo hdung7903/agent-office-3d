@@ -31,7 +31,8 @@ const STDIN_TIMEOUT_MS = 3000;
 const POST_TIMEOUT_MS = 1500;
 const HARD_EXIT_MS = 5000;
 const TOKEN_HEADER = 'x-agent-office-token';
-const PROVIDER = 'claude-code';
+// AGENT_OFFICE_PROVIDER lets other Claude-compatible hook systems (Codex) reuse this script.
+const PROVIDER = /^[a-z0-9-]{1,40}$/.test(process.env.AGENT_OFFICE_PROVIDER ?? '') ? process.env.AGENT_OFFICE_PROVIDER : 'claude-code';
 
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit']);

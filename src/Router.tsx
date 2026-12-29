@@ -27,6 +27,9 @@ export function parseHash(hash: string): Route {
     const forcedDemo = params.get('demo') === '1' || params.get('mode') === 'demo';
     return { name: 'office', mode: IS_PAGES_BUILD || forcedDemo ? 'demo' : 'live', anchor: null };
   }
+  // Self-hosted live build: the bare URL opens the live office; #/home shows the landing page.
+  if (!IS_PAGES_BUILD && (h === '' || h === '/')) return { name: 'office', mode: 'live', anchor: null };
+  if (h === '/home') return { name: 'landing', mode: 'demo', anchor: null };
   const anchor = h.replace(/^\//, '');
   return { name: 'landing', mode: 'demo', anchor: anchor || null };
 }
@@ -37,7 +40,7 @@ export function goToOffice(mode: DataMode = IS_PAGES_BUILD ? 'demo' : 'live'): v
 }
 
 export function goToLanding(anchor?: string): void {
-  window.location.hash = anchor ? `#${anchor}` : '#/';
+  window.location.hash = anchor ? `#${anchor}` : IS_PAGES_BUILD ? '#/' : '#/home';
 }
 
 function Splash() {

@@ -775,6 +775,10 @@ function shortProvider(p: string): string {
       return 'cc';
     case 'opencode':
       return 'oc';
+    case 'codex':
+      return 'cx';
+    case 'antigravity':
+      return 'ag';
     case 'demo':
       return 'demo';
     default:
@@ -788,6 +792,10 @@ function defaultRole(p: string): string {
       return 'Claude Code';
     case 'opencode':
       return 'OpenCode';
+    case 'codex':
+      return 'Codex';
+    case 'antigravity':
+      return 'Antigravity';
     case 'demo':
       return 'Demo agent';
     default:
