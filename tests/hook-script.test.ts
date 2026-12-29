@@ -38,6 +38,7 @@ function hookEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   delete e.AGENT_OFFICE_PORT;
   delete e.AGENT_OFFICE_DISABLED;
   delete e.AGENT_OFFICE_DEBUG;
+  for (const k of Object.keys(e)) if (k.startsWith('ORCA_')) delete e[k]; // set when the tests run inside Orca
   delete e.CLAUDE_PROJECT_DIR; // set when the tests themselves run inside Claude Code
   return { ...e, ...extra };
 }

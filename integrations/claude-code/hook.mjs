@@ -36,6 +36,15 @@ const PROVIDER = /^[a-z0-9-]{1,40}$/.test(process.env.AGENT_OFFICE_PROVIDER ?? '
 
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
+// Shell tools (Claude Code "Bash", Codex "shell"/"exec_command"/"local_shell").
+const SHELL_TOOLS = new Set(['Bash', 'shell', 'exec_command', 'local_shell', 'unified_exec', 'container.exec']);
+const PATCH_TOOLS = new Set(['apply_patch', 'ApplyPatch']);
+const RE_WORD = /^[A-Za-z0-9_.@+:/-]{1,40}$/;
+// Programs whose second word is a subcommand rather than user data.
+const SUBCOMMAND_PROGRAMS = new Set([
+  'git', 'npm', 'pnpm', 'yarn', 'bun', 'npx', 'docker', 'cargo', 'go', 'kubectl', 'gh', 'uv', 'pip', 'pip3',
+  'make', 'dotnet', 'mvn', 'gradle', 'composer', 'deno', 'poetry', 'terraform', 'helm', 'systemctl', 'brew', 'apt',
+]);
 
 const RE_EVENT = /^[A-Za-z]{1,64}$/;
 const RE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -70,6 +79,36 @@ function fileBasename(p) {
 }
 
 /**
+ * "program subcommand" of a shell command (e.g. "npm test", "git push"). Never arguments,
+ * flags, paths beyond the program's basename, or values: those may contain secrets.
+ */
+export function summarizeCommand(cmd) {
+  if (Array.isArray(cmd)) cmd = cmd.filter((x) => typeof x === 'string').join(' ');
+  if (typeof cmd !== 'string') return undefined;
+  // Codex wraps commands as `bash -lc "<script>"`.
+  const wrapped = /^\s*(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"]?)([\s\S]*)\1\s*$/.exec(cmd);
+  if (wrapped) cmd = wrapped[2];
+  const segments = cmd.slice(0, 2000).split(/&&|\|\||;|\||\n/);
+  for (const seg of segments) {
+    const words = seg.trim().split(/\s+/).filter((w) => w && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    if (!words.length) continue;
+    const prog = words[0].split('/').pop();
+    if (!prog || !RE_WORD.test(prog) || ['cd', 'sudo', 'env', 'time', 'export', 'echo', 'true'].includes(prog)) continue;
+    const sub = words[1];
+    return SUBCOMMAND_PROGRAMS.has(prog) && sub && /^[a-z][a-z0-9:_-]{0,24}$/.test(sub) ? `${prog} ${sub}` : prog;
+  }
+  return undefined;
+}
+
+/** First file touched by a Codex apply_patch body, as a base name. */
+export function patchFile(input) {
+  const body = [input.patch, input.input, input.command].find((v) => typeof v === 'string');
+  if (!body) return undefined;
+  const m = /\*\*\* (?:Update|Add|Delete) File: ([^\n]+)/.exec(body.slice(0, 20000));
+  return m ? fileBasename(m[1].trim()) : undefined;
+}
+
+/**
  * Coarse, local classification of a tool failure. The raw error text is only
  * inspected here and never forwarded.
  */
@@ -94,7 +133,7 @@ export function classifyToolError(error, isInterrupt) {
  * Anything not explicitly listed here is dropped.
  *
  * @param {unknown} raw  hook event JSON from Claude Code
- * @param {{ shareFileNames?: boolean }} [options]
+ * @param {{ shareFileNames?: boolean, shareTaskTitles?: boolean, shareCommands?: boolean }} [options]
  * @returns {Record<string, unknown> | null} null when the input is not a usable hook event
  */
 export function sanitizePayload(raw, options = {}) {
@@ -125,6 +164,10 @@ export function sanitizePayload(raw, options = {}) {
   if (typeof raw.is_interrupt === 'boolean') out.is_interrupt = raw.is_interrupt;
   put('model', cleanString(raw.model, 100));
   put('session_title', cleanString(raw.session_title, 80));
+  // Launcher: sessions started by the Orca desktop app carry ORCA_* variables.
+  if (process.env.ORCA_AGENT_SESSION_ID || process.env.ORCA_APP_VERSION) out.launcher = 'orca';
+  // Opt-in: the first 100 characters of the prompt as the task title.
+  if (options.shareTaskTitles === true && event === 'UserPromptSubmit') put('prompt_title', cleanString(raw.prompt, 100));
 
   if (event === 'StopFailure') {
     put('error_kind', matching(raw.error, RE_CATEGORY));
@@ -144,6 +187,12 @@ export function sanitizePayload(raw, options = {}) {
     } else if (options.shareFileNames === true && FILE_TOOLS.has(toolName)) {
       const file = fileBasename(input.file_path ?? input.notebook_path);
       if (file) detail.file = file;
+    } else if (options.shareFileNames === true && PATCH_TOOLS.has(toolName)) {
+      const file = patchFile(input);
+      if (file) detail.file = file;
+    } else if (options.shareCommands === true && SHELL_TOOLS.has(toolName)) {
+      const command = summarizeCommand(input.command ?? input.cmd);
+      if (command) detail.command = command;
     }
     if (Object.keys(detail).length > 0) out.tool_detail = detail;
   }
@@ -185,7 +234,13 @@ function loadConfig() {
     let port = Number.isInteger(cfg.port) && cfg.port > 0 && cfg.port < 65536 ? cfg.port : 4317;
     const envPort = Number(process.env.AGENT_OFFICE_PORT);
     if (Number.isInteger(envPort) && envPort > 0 && envPort < 65536) port = envPort;
-    return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true };
+    return {
+      port,
+      token: cfg.token,
+      shareFileNames: cfg.shareFileNames === true,
+      shareTaskTitles: cfg.shareTaskTitles === true,
+      shareCommands: cfg.shareCommands === true,
+    };
   }
   return null;
 }
@@ -274,7 +329,7 @@ async function main() {
   }
   const cfg = loadConfig();
   if (!cfg) return debug('no valid config.json found (run "npm run setup")');
-  const payload = sanitizePayload(raw, { shareFileNames: cfg.shareFileNames });
+  const payload = sanitizePayload(raw, cfg);
   if (!payload) return debug('not a recognizable hook event');
   await post(cfg.port, cfg.token, { v: 1, source: 'hook', ts: Date.now(), payload });
 }

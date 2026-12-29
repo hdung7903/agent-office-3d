@@ -263,13 +263,15 @@ export class OfficeEngine {
       case 'prompt.submit':
         if (canChangeState) this.setState(target, 'working', 'prompt.submit', ts);
         target.currentTool = undefined;
+        if (e.detail) target.currentTask = e.detail;
         break;
 
       case 'tool.start':
         target.toolCount += 1;
         if (canChangeState) {
           this.setState(target, 'working', 'tool.start', ts);
-          target.currentTool = e.toolName;
+          target.currentTool =
+            e.toolName && e.detail && !SUBAGENT_TOOLS.has(e.toolName) ? `${e.toolName} · ${e.detail}` : e.toolName;
         }
         if (e.toolName && SUBAGENT_TOOLS.has(e.toolName) && target === main) {
           // Async hooks run in separate processes: the SubagentStart may have been
@@ -786,7 +788,7 @@ function shortProvider(p: string): string {
   }
 }
 
-function defaultRole(p: string): string {
+export function defaultRole(p: string): string {
   switch (p) {
     case 'claude-code':
       return 'Claude Code';

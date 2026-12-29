@@ -8,7 +8,7 @@
  * Prompts, tool inputs/outputs, messages, transcript paths and error texts are
  * never read.
  */
-import { basename } from '../../../shared/engine.ts';
+import { basename, defaultRole } from '../../../shared/engine.ts';
 import type { NormalizedEvent, NormalizedEventKind, ProviderId } from '../../../shared/protocol.ts';
 
 /** Accepted clock skew between the hook timestamp and the time of receipt. */
@@ -140,6 +140,11 @@ export function normalizeClaudeCode(body: unknown, receivedAt: number, provider:
     if (model) ev.model = model;
     const title = cleanString(p.session_title, 80);
     if (title) ev.sessionTitle = title;
+    if (p.launcher === 'orca' && !agentId) ev.agentRole = `${defaultRole(provider)} · Orca`;
+    if (kind === 'prompt.submit') {
+      const promptTitle = cleanString(p.prompt_title, 100);
+      if (promptTitle) ev.detail = promptTitle;
+    }
 
     if (isPlainObject(p.tool_detail)) {
       const d = p.tool_detail;
@@ -152,6 +157,10 @@ export function normalizeClaudeCode(body: unknown, receivedAt: number, provider:
       if (!ev.detail && typeof d.file === 'string') {
         const file = cleanString(basename(d.file), 120);
         if (file) ev.detail = file;
+      }
+      if (!ev.detail && typeof d.command === 'string') {
+        const command = cleanString(d.command, 60);
+        if (command) ev.detail = command;
       }
     }
 
